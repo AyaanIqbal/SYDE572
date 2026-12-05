@@ -3,3 +3,7 @@ __pycache__/
 .mplconfig/
 
 .DS_Store
+
+# HW5 simple_rl experiment artifacts
+/HW5/output/*/results/*/**
+!/HW5/output/*/results/*/cumulative_reward.pdf
