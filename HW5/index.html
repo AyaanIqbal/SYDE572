@@ -1,0 +1,283 @@
+<!doctype html>
+<!-- Generated from report.md by build_site.py. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SYDE 572 — Homework 5</title>
+  <link rel="stylesheet" href="../HW1/docs/style.css">
+  <link rel="canonical" href="https://ayaaniqbal.github.io/SYDE572/HW5/">
+  <style>main img { max-width: 720px; }</style>
+</head>
+<body>
+  <header>
+    <a href="../">All homework</a>
+    <a href="https://github.com/AyaanIqbal/SYDE572/tree/main/HW5">GitHub repository ↗</a>
+  </header>
+  <main>
+<h1 id="assignment-5-value-iteration-and-q-learning">Assignment 5 — Value Iteration and Q-Learning</h1>
+<h2 id="problem-1-value-iteration">Problem 1 — Value Iteration</h2>
+<h3 id="1a-gridworld-setup">1(a) Gridworld setup</h3>
+<p>I used a 4×4 grid with start at (1, 1), a wall at (1, 2), lava at (4, 3), and the goal at (4, 4). Coordinates start at the bottom left. The blue triangle marks the start, the red circle marks lava, and the green circle marks the goal.</p>
+<p><img alt="Value iteration grid with a wall above the start and lava below the goal" src="output/1a-gridworld.png" /></p>
+<h3 id="1b-effect-of-the-discount-factor">1(b) Effect of the discount factor</h3>
+<p>I held delta at 0.0001 and used the same random seed for the sampled transition model in each run. The route below follows the policy's intended actions, assuming no slips.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">Gamma</th>
+<th style="text-align: right;">Iterations</th>
+<th>Intended behavior from the start</th>
+<th>Final policy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.9</td>
+<td style="text-align: right;">7</td>
+<td>Reaches the goal in six moves</td>
+<td><a href="output/1b-gamma-0.9.png">Gamma 0.9</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.7</td>
+<td style="text-align: right;">6</td>
+<td>Reaches the goal in six moves</td>
+<td><a href="output/1b-gamma-0.7.png">Gamma 0.7</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.1</td>
+<td style="text-align: right;">4</td>
+<td>Chooses left at the boundary and stays in place without a slip</td>
+<td><a href="output/1b-gamma-0.1.png">Gamma 0.1</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.001</td>
+<td style="text-align: right;">3</td>
+<td>Chooses left at the boundary and stays in place without a slip</td>
+<td><a href="output/1b-gamma-0.001.png">Gamma 0.001</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">1.0</td>
+<td style="text-align: right;">8</td>
+<td>Reaches the goal in six moves</td>
+<td><a href="output/1b-gamma-1.png">Gamma 1.0</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>The six-move route goes right from the start, up three times, and right twice across the top row. Six moves is the minimum because the goal is three columns to the right and three rows above the start. This route also avoids the lava directly below the goal. A smaller gamma gives the delayed goal reward less weight relative to immediate step costs and the consequences of slipping. At gamma 0.1 and 0.001, the policy has no intended route to the goal from the start.</p>
+<p><strong>Gamma = 1.</strong> The run met the stopping threshold in eight iterations, before the 500-iteration cap. In this grid, the agent can reach a terminal goal, and paying the step cost makes indefinite wandering unattractive. These properties can yield finite values even with no discount. To make the run fail to converge, trap the start as in 1(d) while keeping gamma at 1. Every action would return the agent to the start with reward −0.1. Its value would fall by 0.1 per backup, so the change would stay above delta = 0.0001 through the iteration cap.</p>
+<h3 id="1c-effect-of-the-stopping-threshold">1(c) Effect of the stopping threshold</h3>
+<p>I held gamma at 0.95 and varied delta.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">Delta</th>
+<th style="text-align: right;">Iterations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.1</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.001</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.0001</td>
+<td style="text-align: right;">8</td>
+</tr>
+</tbody>
+</table></div>
+<p>Value iteration stops when the largest absolute value change in a sweep is at most delta, or when it reaches the iteration cap. A smaller delta requires a smaller remaining change before stopping. In this grid, tightening delta from 1 to 0.0001 increased the number of sweeps from one to eight.</p>
+<h3 id="1d-trapped-start-and-unreachable-states">1(d) Trapped start and unreachable states</h3>
+<p>I used the same 4×4 dimensions, start (1, 1), and goal (4, 4). I placed walls at (1, 2), (2, 1), and (2, 2), with no lava. The default gamma was 0.95 and the slip probability was 0.05.</p>
+<p><img alt="Trapped start with three walls and a displayed value of minus two" src="output/1d-trapped-gridworld.png" /></p>
+<p>Several states unreachable from the start have nonzero values. For example, the cell just left of the goal is displayed at approximately 0.89. The course implementation backs up all non-wall grid states. Each value describes expected return when starting from that cell, so the wall around (1, 1) does not prevent the other cells from having paths to the goal.</p>
+<p>For the trapped start, each intended move and each possible slip hits a wall or the grid boundary. Every action therefore returns to the same state with probability 1 and pays the step reward of −0.1. With zero initialization, its Bellman backups satisfy:</p>
+<p><code>V_0 = 0</code></p>
+<p><code>V_k = -0.1 + 0.95 × V_(k-1)</code></p>
+<p>Expanding the recurrence gives <code>V_k = -0.1 × (1 - 0.95^k) / (1 - 0.95)</code>. Since 0.95 to the power k tends to zero, the value converges to <code>-0.1 / (1 - 0.95) = -2</code>. The run stopped after 136 iterations with a stored value of −1.998132. The visualizer rounds it to −2.0.</p>
+<h3 id="1e-runtime-and-complexity">1(e) Runtime and complexity</h3>
+<p>I changed only the grid width and height. The default wall removes one cell from the modeled state set. The measured time includes initialization, transition sampling, and the value iteration sweeps with history recording.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Grid</th>
+<th style="text-align: right;">Grid cells</th>
+<th style="text-align: right;">Modeled states</th>
+<th style="text-align: right;">Iterations</th>
+<th style="text-align: right;">Total time (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5×5</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: right;">24</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0.074267</td>
+</tr>
+<tr>
+<td>10×10</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">99</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">0.294590</td>
+</tr>
+<tr>
+<td>15×15</td>
+<td style="text-align: right;">225</td>
+<td style="text-align: right;">224</td>
+<td style="text-align: right;">19</td>
+<td style="text-align: right;">0.713999</td>
+</tr>
+<tr>
+<td>20×20</td>
+<td style="text-align: right;">400</td>
+<td style="text-align: right;">399</td>
+<td style="text-align: right;">29</td>
+<td style="text-align: right;">1.297539</td>
+</tr>
+<tr>
+<td>25×25</td>
+<td style="text-align: right;">625</td>
+<td style="text-align: right;">624</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">2.068340</td>
+</tr>
+</tbody>
+</table></div>
+<p>The total runtime increased with grid size. From 5×5 to 25×25, the number of grid cells increased by a factor of 25, and the measured time increased by a factor of about 28.</p>
+<p>In a dense Bellman backup, one sweep visits each of the |S| states and evaluates each of the |A| actions. For each state and action, it sums over |S| possible next states. With constant-time access to the prior value and transition and reward entries, the cost of one sweep is <strong>O(|S|²|A|)</strong>.</p>
+<p>The measured total covers the entire run, and the number of sweeps increased from 8 to 40. The course implementation also iterates over stored successors for each state-action pair. A grid move has only a few possible successors, including slips and blocked moves. With at most K stored successors per state-action pair, the backup work for one sweep is <strong>O(|S||A|K)</strong>. The sparse transitions, varying sweep counts, and setup and history costs explain why the measured totals do not directly follow the dense one-sweep bound.</p>
+<p><a href="output/value-iteration-results.csv">Complete value iteration results</a></p>
+<h2 id="problem-2-q-learning">Problem 2 — Q-Learning</h2>
+<p>For the cumulative-reward comparisons, I used the demo's agent mode, which compares Q-learning with a random agent over five runs of 60 episodes, with up to 200 steps per episode. The tables report the mean final cumulative reward. Higher values indicate better performance.</p>
+<h3 id="2a-applicability-to-gym-domains">2(a) Applicability to Gym domains</h3>
+<p>Tabular value iteration needs a tractable set of states and actions and a model that supplies transition probabilities and rewards for Bellman backups. CartPole and MountainCar have continuous observation variables, so direct tabular value iteration would require a discretization or another approximation. In Atari, the pixel observation space is too large to enumerate in a practical table, and a single frame may omit information such as velocity.</p>
+<p>Q-learning updates action values from sampled transitions using the reward and the highest estimated value of the next state. It can learn from interaction without an explicit transition or reward model, and exploration lets it collect experience under different actions. For continuous or high-dimensional observations, practical Q-learning also needs a suitable representation, such as discretized features for a small control task or a neural network and frame history for Atari.</p>
+<h3 id="2b-effect-of-epsilon">2(b) Effect of epsilon</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">Epsilon</th>
+<th style="text-align: right;">Q-learning</th>
+<th style="text-align: right;">Random baseline</th>
+<th>Cumulative-reward graph</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">−499.62</td>
+<td style="text-align: right;">−605.80</td>
+<td><a href="output/epsilon-0.01/results/gridworld_h-10_w-10/cumulative_reward.pdf">Epsilon 0.01</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">−349.32</td>
+<td style="text-align: right;">−612.00</td>
+<td><a href="output/epsilon-0.5/results/gridworld_h-10_w-10/cumulative_reward.pdf">Epsilon 0.5</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">−535.56</td>
+<td style="text-align: right;">−588.94</td>
+<td><a href="output/epsilon-0.99/results/gridworld_h-10_w-10/cumulative_reward.pdf">Epsilon 0.99</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">1.0</td>
+<td style="text-align: right;">−580.48</td>
+<td style="text-align: right;">−607.12</td>
+<td><a href="output/epsilon-1/results/gridworld_h-10_w-10/cumulative_reward.pdf">Epsilon 1.0</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">−501.86</td>
+<td style="text-align: right;">−571.56</td>
+<td><a href="output/epsilon-0/results/gridworld_h-10_w-10/cumulative_reward.pdf">Epsilon 0.0</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Of the three main settings, epsilon 0.5 gave the highest final cumulative reward. It allowed substantial exploration while still using learned action values regularly. At 0.01 the agent mostly used its current estimates, which limited directed exploration of unfamiliar routes. At 0.99 the agent selected a random action almost every step, so it rarely used what it had learned.</p>
+<p><strong>Epsilon = 1.</strong> Every action is chosen uniformly at random. Q-values can still update, but action selection ignores them. The learner and baseline use the same action-selection behavior, so their observed totals can differ due to sampling.</p>
+<p><strong>Epsilon = 0.</strong> The agent always selects a greedy action. Action ties and environmental slips can still produce variation. The agent can improve its estimates for visited actions, but it may miss better routes if it has little experience with alternatives.</p>
+<h3 id="2c-effect-of-alpha">2(c) Effect of alpha</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">Alpha</th>
+<th style="text-align: right;">Q-learning</th>
+<th style="text-align: right;">Random baseline</th>
+<th>Cumulative-reward graph</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">−698.36</td>
+<td style="text-align: right;">−567.98</td>
+<td><a href="output/alpha-0.01/results/gridworld_h-10_w-10/cumulative_reward.pdf">Alpha 0.01</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">−359.56</td>
+<td style="text-align: right;">−599.44</td>
+<td><a href="output/alpha-0.5/results/gridworld_h-10_w-10/cumulative_reward.pdf">Alpha 0.5</a></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">−266.18</td>
+<td style="text-align: right;">−582.66</td>
+<td><a href="output/alpha-0.99/results/gridworld_h-10_w-10/cumulative_reward.pdf">Alpha 0.99</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Final cumulative reward improved as alpha increased across these runs. At 0.01 each sample made only a small change to the current estimate, and the learner finished below its random baseline. At 0.5 and 0.99 the agent incorporated new feedback more quickly and finished above the corresponding baselines. Alpha 0.99 gave the best result over this training budget. A near-one learning rate also makes estimates sensitive to individual outcomes, so the ordering can depend on the environment and training budget.</p>
+<h3 id="2d-uniform-and-softmax-exploration">2(d) Uniform and softmax exploration</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scheme</th>
+<th style="text-align: right;">Q-learning</th>
+<th style="text-align: right;">Random baseline</th>
+<th>Cumulative-reward graph</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Uniform epsilon-greedy</td>
+<td style="text-align: right;">−488.90</td>
+<td style="text-align: right;">−598.12</td>
+<td><a href="output/uniform/results/gridworld_h-10_w-10/cumulative_reward.pdf">Uniform exploration</a></td>
+</tr>
+<tr>
+<td>Softmax</td>
+<td style="text-align: right;">−582.32</td>
+<td style="text-align: right;">−587.78</td>
+<td><a href="output/softmax/results/gridworld_h-10_w-10/cumulative_reward.pdf">Softmax exploration</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Uniform epsilon-greedy usually selects the current greedy action and samples uniformly across actions on exploration steps. Softmax samples according to the estimated action values on every step. It favors higher values, but when the estimates are close, the action probabilities are also close.</p>
+<p>The uniform learner ended 109.22 reward points ahead of its random baseline. The softmax learner ended only 5.46 points ahead of its baseline. Under the demo's settings, the uniform scheme exploited its highest estimates more consistently, while softmax continued to sample alternatives according to their estimated values.</p>
+<h3 id="2e-annealing">2(e) Annealing</h3>
+<p>Annealing gradually reduces the exploration rate (epsilon) and the learning rate (alpha) during training. Early in training, the agent explores more often and gives new experiences more weight when updating its Q-values. Later, it more often chooses the action with the highest estimated value and makes smaller updates. This can help stabilize learning once the agent has found a useful policy.</p>
+<p>I compared annealing on and off over 500 episodes using the same random seed and the demo's training loop with drawing disabled. With annealing off, epsilon stayed at 0.10 and alpha stayed at 0.20. The agent reached the goal in 377 episodes. With annealing on, epsilon fell to about 0.019 and alpha fell to about 0.037. The agent reached the goal in 375 episodes. The two runs had similar goal counts for this seed, even though annealing reduced exploration and the size of the Q-value updates.</p>
+<h3 id="2f-trapped-start">2(f) Trapped start</h3>
+<p>I used the 4×4 grid from 1(d), with walls at (1, 2), (2, 1), and (2, 2). Every action leaves the agent at the start and yields −0.1. Both curves overlap because both agents receive the same reward on every move. Each 200-step episode adds −20 to the cumulative reward, so both agents finish 60 episodes at −1200. Q-learning can learn the cost of the available actions, but changing actions cannot change the state or reach the goal.</p>
+<p><a href="output/trapped/results/gridworld_h-4_w-4/cumulative_reward.pdf">Trapped-start cumulative reward</a></p>
+  </main>
+  <footer>SYDE 572</footer>
+</body>
+</html>
